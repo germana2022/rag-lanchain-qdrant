@@ -1,0 +1,144 @@
+openapi: 3.1.0
+info:
+  title: RAG Markdown Employee Knowledge API
+  version: 1.1.0
+  description: >-
+    API for semantic search and RAG answers over employee Markdown profiles.
+    The API uses LangChain, local BGE embeddings, Qdrant, and an OpenAI-compatible
+    chat provider such as OpenCode-Go.
+  contact:
+    name: RAG Platform Team
+  license:
+    name: Internal Use
+tags:
+  - name: Health
+    description: Service status and runtime configuration summary.
+  - name: RAG
+    description: Semantic retrieval and LLM-grounded answers.
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      responses:
+        '200':
+          description: Service status and runtime configuration.
+          content:
+            application/json:
+              example:
+                status: ok
+                qdrant_url: http://localhost:6333
+                qdrant_collection: employee_markdown_knowledge_base
+                embedding_model: BAAI/bge-small-en-v1.5
+                chat_model: deepseek-v4-flash
+  /search:
+    post:
+      tags: [RAG]
+      summary: Search relevant Markdown chunks
+      description: Runs semantic search against Qdrant. This endpoint does not call the chat model.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+            example:
+              question: What gifts does Juan like?
+              employee_id: EMP001
+              top_k: 5
+      responses:
+        '200':
+          description: Retrieved chunks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+  /ask:
+    post:
+      tags: [RAG]
+      summary: Ask a grounded RAG question
+      description: Retrieves context from Qdrant and sends it to the configured chat model.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+            example:
+              question: What would be a good birthday gift for Juan?
+              employee_id: EMP001
+      responses:
+        '200':
+          description: Grounded answer and sources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskResponse'
+components:
+  schemas:
+    SearchRequest:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 3
+          example: What gifts does Juan like?
+        employee_id:
+          type: string
+          nullable: true
+          example: EMP001
+        top_k:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 20
+          example: 5
+    SourceResponse:
+      type: object
+      required: [content]
+      properties:
+        source_file:
+          type: string
+          nullable: true
+          example: EMP001.md
+        employee_id:
+          type: string
+          nullable: true
+          example: EMP001
+        employee_name:
+          type: string
+          nullable: true
+          example: Juan Perez
+        department:
+          type: string
+          nullable: true
+          example: Engineering
+        content:
+          type: string
+    SearchResponse:
+      type: object
+      required: [question, results_count, results]
+      properties:
+        question:
+          type: string
+        results_count:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceResponse'
+    AskResponse:
+      type: object
+      required: [question, answer, sources_count, sources]
+      properties:
+        question:
+          type: string
+        answer:
+          type: string
+        sources_count:
+          type: integer
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceResponse'
