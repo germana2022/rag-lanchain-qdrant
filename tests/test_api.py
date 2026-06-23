@@ -2,6 +2,7 @@ from langchain_core.documents import Document
 from fastapi.testclient import TestClient
 
 from app.api import app
+from app.search import _merge_retrieval_signals
 
 client = TestClient(app)
 
@@ -98,3 +99,27 @@ def test_openapi_schema_contains_rag_endpoints():
     assert "/search" in schema["paths"]
     assert "/ask" in schema["paths"]
     assert "/health" in schema["paths"]
+
+
+def test_hybrid_rerank_prefers_lexical_match():
+    question = "What gifts does Juan like?"
+    scored_documents = [
+        (
+            Document(
+                page_content="Juan enjoys coffee accessories and mechanical keyboards.",
+                metadata={"source_file": "EMP001.md"},
+            ),
+            0.2,
+        ),
+        (
+            Document(
+                page_content="This profile mentions travel and fitness only.",
+                metadata={"source_file": "EMP002.md"},
+            ),
+            0.95,
+        ),
+    ]
+
+    reranked = _merge_retrieval_signals(question, scored_documents)
+
+    assert reranked[0].metadata["source_file"] == "EMP001.md"
